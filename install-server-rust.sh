@@ -6,7 +6,7 @@ usage() {
   cat <<'EOF'
 Usage:
   bash install-server-rust.sh --bootstrap /path/to/aivengers --bootstrap-sha256 SHA256
-      [--tag aivengers-vX.Y.Z] [--with-docker | --install-docker] [--with-honcho]
+      [--tag aivengers-vX.Y.Z] [--with-docker | --install-docker] [--with-honcho] [--adopt-data]
   bash install-server-rust.sh (--check | --update) [--tag aivengers-vX.Y.Z]
 
 Set AIVENGERS_HOME and AIVENGERS_RELEASE_TOKEN_FILE to absolute paths.
@@ -16,6 +16,10 @@ Docker is optional. --with-docker uses the account's existing Docker context.
 --install-docker can install and start Docker/Colima if it is unavailable.
 --with-honcho uses the existing Docker context and starts Honcho on loopback.
 Set AIVENGERS_CA_FILE to an absolute PEM path to override the exported host CA.
+--adopt-data runs the native server on existing server data in AIVENGERS_HOME (for example
+the docker server's data folder). Stop the other server first. The installer only checks the
+database; the server applies this release's pending migrations on first start, after a copy
+of the database is kept in data/pre-native-backup.
 EOF
 }
 
@@ -29,6 +33,7 @@ bootstrap_sha256=
 tag=
 docker=off
 honcho=0
+adopt=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --bootstrap|--bootstrap-sha256|--tag)
@@ -45,6 +50,7 @@ while [ "$#" -gt 0 ]; do
     --with-docker) [ "$docker" = install ] || docker=use ;;
     --install-docker) docker=install ;;
     --with-honcho) honcho=1 ;;
+    --adopt-data) adopt=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option $1 (see --help)" ;;
   esac
@@ -133,7 +139,7 @@ esac
 export AIVENGERS_PORT AIVENGERS_BIND
 
 if [ "$action" != install ]; then
-  [ -z "$bootstrap$bootstrap_sha256" ] && [ "$docker" = off ] && [ "$honcho" = 0 ] ||
+  [ -z "$bootstrap$bootstrap_sha256" ] && [ "$docker" = off ] && [ "$honcho" = 0 ] && [ "$adopt" = 0 ] ||
     die "Bootstrap and optional component flags are only used for a fresh install"
   [ -L "$current" ] && [ -f "$receipt" ] && [ -x "$current/aivengers" ] ||
     die "No managed installation was found"
@@ -230,12 +236,16 @@ start_honcho() {
 }
 
 wait_for_health() {
-  local commit host reported attempt
+  local commit host reported attempt=0 attempts=15
+  # Adopted data can start slower: a lock left by a container server is watched for 30 seconds,
+  # and pending migrations run before the server listens.
+  [ "$adopt" = 0 ] || attempts=60
   commit=$(sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\)".*/\1/p' "$receipt")
   [ "${#commit}" = 40 ] || die "Installed release receipt has no commit"
   host=$AIVENGERS_BIND
   case "$host" in \[*\]) ;; *:*) host="[$host]" ;; esac
-  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  while [ "$attempt" -lt "$attempts" ]; do
+    attempt=$((attempt + 1))
     reported=$(curl --noproxy '*' --silent --fail --max-time 2 -D - -o /dev/null "http://$host:$AIVENGERS_PORT/api/auth/me" |
       awk 'tolower($1) == "x-aivengers-release-commit:" { sub(/\r$/, "", $2); print $2 }') || reported=
     if [ "$reported" = "$commit" ]; then
@@ -247,9 +257,52 @@ wait_for_health() {
   die "The registered service did not report commit $commit on port $AIVENGERS_PORT. Check service status and $AIVENGERS_HOME/logs"
 }
 
-[ ! -e "$AIVENGERS_HOME/.aivengers-docker" ] && [ ! -e "$AIVENGERS_HOME/.aivengers-moved" ] &&
-  [ ! -e "$AIVENGERS_HOME/data/aivengers.db" ] ||
-  die "Choose a fresh home. Existing server data requires a separate migration"
+# A running server refreshes data/server.lock every 10 seconds (both the docker and the native server).
+data_in_use() {
+  local lock="$AIVENGERS_HOME/data/server.lock"
+  [ -f "$lock" ] && [ -n "$(find "$lock" -mmin -1 2>/dev/null)" ]
+}
+
+# Keep the pre-adoption database once, before the native server migrates it.
+backup_adopted_db() {
+  local db="$AIVENGERS_HOME/data/aivengers.db" dest="$AIVENGERS_HOME/data/pre-native-backup" f
+  if [ -e "$dest" ]; then
+    say "Keeping the earlier database copy in $dest"
+    return
+  fi
+  ! data_in_use || die "Another server started using $AIVENGERS_HOME/data. Stop it and rerun"
+  rm -rf "$dest.partial"
+  (umask 077; mkdir "$dest.partial")
+  for f in "$db" "$db-wal" "$db-shm"; do
+    [ ! -f "$f" ] || cp -p "$f" "$dest.partial/"
+  done
+  mv "$dest.partial" "$dest"
+  say "Saved a copy of the database before migration in $dest"
+}
+
+# Only migrations change the adopted data, so the previous server can reopen it when it knows them.
+check_adopted_db() {
+  local rc=0 report
+  report=$("$current/aivengers" db status) || rc=$?
+  case "$rc" in
+    0) say "Existing database matches this release: $report" ;;
+    3)
+      say "This release applies database migrations on first start: $report"
+      warn "Returning to the previous server afterwards needs a build that includes these migrations, or the copy in data/pre-native-backup"
+      backup_adopted_db ;;
+    *) die "The existing database does not match this release${report:+ ($report)}. Install a release that includes its migrations" ;;
+  esac
+}
+
+[ ! -e "$AIVENGERS_HOME/.aivengers-moved" ] ||
+  die "The data in this home was moved elsewhere (.aivengers-moved). Use the new location as AIVENGERS_HOME"
+if [ "$adopt" = 1 ]; then
+  [ -f "$AIVENGERS_HOME/data/aivengers.db" ] || die "No server database to adopt at $AIVENGERS_HOME/data/aivengers.db"
+  ! data_in_use || die "Another server is using $AIVENGERS_HOME/data (data/server.lock is being refreshed). Stop it and rerun"
+  say "Adopting existing server data in $AIVENGERS_HOME"
+elif [ -e "$AIVENGERS_HOME/.aivengers-docker" ] || [ -e "$AIVENGERS_HOME/data/aivengers.db" ]; then
+  die "Choose a fresh home, or pass --adopt-data to run the native server on this existing server data"
+fi
 case ${AIVENGERS_CA_FILE:-} in
   "") ;;
   /*) [ -f "$AIVENGERS_CA_FILE" ] && [ -r "$AIVENGERS_CA_FILE" ] || die "Cannot read AIVENGERS_CA_FILE" ;;
@@ -283,6 +336,7 @@ if [ ! -L "$current" ]; then
 fi
 [ -L "$current" ] && [ -f "$receipt" ] && [ -x "$current/aivengers" ] ||
   die "The updater did not stage a runnable release"
+[ "$adopt" = 0 ] || check_adopted_db
 
 if ! command -v rg >/dev/null 2>&1; then install_package ripgrep; fi
 command -v rg >/dev/null 2>&1 || die "Install ripgrep and make rg available on PATH"
