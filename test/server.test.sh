@@ -51,6 +51,11 @@ case "\$1 \$2" in
 esac
 EOF
 chmod +x "$T/bin/gh"
+# 셸 앱 설치용 Mac 도구: osascript는 아무 일 안 함, open은 연 것을 남긴다
+printf '#!/bin/sh\nexit 0\n' >"$T/bin/osascript"
+printf '#!/bin/sh\nprintf "%%s\\n" "$1" >"%s/opened"\n' "$T" >"$T/bin/open"
+chmod +x "$T/bin/osascript" "$T/bin/open"
+APP="$T/home/Applications/Aivengers.app"
 
 run() {
   rm -f "$T/setup-args"
@@ -81,6 +86,35 @@ check '[ "$RC" -ne 0 ] && [ ! -f "$T/setup-args" ] && grep -q "SHA-256 mismatch"
 manifest "$good"
 AIV_TARGET=aarch64-unknown-linux-gnu run
 check '[ "$RC" -ne 0 ] && [ ! -f "$T/setup-args" ] && grep -q "no release for" "$T/out"' "이 컴퓨터 묶음이 없으면 멈춤"
+
+# 셸 앱(AIV-1145): 릴리스에 아직 없으면 알리고 서버 설치는 끝남
+check '! grep -q "Installed .*Aivengers.app" "$T/out"' "(앞 실행들) 셸 자산이 없으면 깔지 않음"
+run
+check '[ "$RC" -eq 0 ] && grep -q "has no Aivengers app yet" "$T/out" && [ ! -e "$APP" ]' "셸 자산 없음: 경고만, 서버 설치는 성공"
+
+mkdir -p "$T/shell/Aivengers.app/Contents/MacOS"
+printf '#!/bin/sh\n' >"$T/shell/Aivengers.app/Contents/MacOS/aivengers-shell"
+chmod +x "$T/shell/Aivengers.app/Contents/MacOS/aivengers-shell"
+tar -C "$T/shell" -czf "$T/rel/aivengers-shell-aarch64-apple-darwin.tar.gz" Aivengers.app
+printf '%s  aivengers-shell-aarch64-apple-darwin.tar.gz\n' "$(sha "$T/rel/aivengers-shell-aarch64-apple-darwin.tar.gz")" \
+  >"$T/rel/aivengers-shell-aarch64-apple-darwin.tar.gz.sha256"
+rm -f "$T/opened"
+run
+check '[ "$RC" -eq 0 ] && [ -x "$APP/Contents/MacOS/aivengers-shell" ] && [ "$(cat "$T/opened")" = "$APP" ]' "setup 뒤 셸 앱을 ~/Applications에 깔고 엶"
+check '[ "$(tr "\n" " " <"$T/setup-args")" = "setup " ]' "셸 옵션은 setup에 넘기지 않음"
+
+rm -rf "$APP" "$T/opened"
+run --no-shell
+check '[ "$RC" -eq 0 ] && [ -f "$T/setup-args" ] && [ ! -e "$APP" ] && [ ! -f "$T/opened" ]' "--no-shell: setup만"
+check '[ "$(tr "\n" " " <"$T/setup-args")" = "setup " ]' "--no-shell은 setup에 넘기지 않음"
+
+run --shell-only
+check '[ "$RC" -eq 0 ] && [ ! -f "$T/setup-args" ] && [ -x "$APP/Contents/MacOS/aivengers-shell" ]' "--shell-only: setup 없이 셸 앱만"
+
+printf 'keep\n' >"$APP/Contents/marker"
+printf '%064d  aivengers-shell-aarch64-apple-darwin.tar.gz\n' 0 >"$T/rel/aivengers-shell-aarch64-apple-darwin.tar.gz.sha256"
+run --shell-only
+check '[ "$RC" -ne 0 ] && [ -f "$APP/Contents/marker" ]' "셸 해시가 다르면 멈추고 깔린 앱을 건드리지 않음"
 
 echo "passed $PASSES, failed $FAILS"
 [ "$FAILS" -eq 0 ] || { cat "$T/out"; exit 1; }
