@@ -1,5 +1,5 @@
 #!/bin/sh
-# shellcheck disable=SC2016  # check는 eval로 늦게 펼친다.
+# shellcheck disable=SC2016,SC2034  # check는 eval로 늦게 펼친다(RC도 거기서 읽음).
 # server.sh(서버 한 줄 입구) 흐름 시험. 플랫폼 확인을 건너뛰고(AIVENGERS_INSTALL_SKIP_PLATFORM=1) 가짜 gh가 로컬 폴더를 릴리스처럼 내준다.
 # 사용법: sh test/server.test.sh   (BOOT_BASH=/bin/bash로 macOS 기본 bash 3.2에서 돌린다)
 set -eu

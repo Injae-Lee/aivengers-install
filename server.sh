@@ -110,7 +110,7 @@ fetch_bootstrap() {
   local name sha
   name=$(asset_field name)
   sha=$(asset_field sha256)
-  [ -n "$name" ] && printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$' || die "$TAG has no release for $TARGET"
+  if [ -z "$name" ] || ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$'; then die "$TAG has no release for $TARGET"; fi
   case "$name" in */*|..*) die "Unexpected asset name $name" ;; esac
   "$GH_BIN" release download "$TAG" -R "$REPO_SLUG" -p "$name" -D "$TMP" || die "Could not download $name"
   [ "$(sha256_of "$TMP/$name")" = "$sha" ] || die "SHA-256 mismatch for $name"
