@@ -59,7 +59,14 @@ if [ "$action" != setup ]; then
   [ -L "$home/current" ] && [ -x "$home/current/aivengers" ] || die "No managed installation was found in $home"
   export AIVENGERS_HOME=$home
   # Apply also recovers an interrupted switch before checking the remote release.
-  if [ "$action" = update ]; then exec "$home/current/aivengers" update apply "${args[@]+"${args[@]}"}"; fi
+  if [ "$action" = update ]; then
+    "$home/current/aivengers" update apply "${args[@]+"${args[@]}"}"
+    # macOS: a release with the server bundle moves the LaunchAgent to the .app bundles once (no-op when already moved).
+    if [ "$(uname -s)" = Darwin ] && [ -d "$home/current/Aivengers Server.app" ]; then
+      exec "$home/current/aivengers" service install --migrate
+    fi
+    exit 0
+  fi
   exec "$home/current/aivengers" update check "${args[@]+"${args[@]}"}"
 fi
 
