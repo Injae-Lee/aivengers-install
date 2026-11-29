@@ -31,6 +31,17 @@ curl -fsSL https://raw.githubusercontent.com/Injae-Lee/aivengers-install/main/in
 - 옵션: `--no-claude-login`, `--no-login-item`, `--colima-memory <GiB>`, `--deploy-key`, `--dir <경로>`, `--branch <이름>`
 - 자세한 내용: 본체 저장소 `docs/install-mac.md`
 
+### Rust 서버 한 줄 입구(`server.sh`, 새 방식)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Injae-Lee/aivengers-install/main/server.sh | bash
+```
+
+- 하는 일: gh 준비(Mac에 없으면 공식 릴리스를 해시 확인해 `~/.aivengers/runtime/gh`) → GitHub 로그인·저장소 접근 확인 → 비공개 릴리스에서 이 컴퓨터 판을 받아 sha256 확인 → `aivengers setup`
+- 판 받기 토큰은 파일로 남기지 않습니다. 서버가 새 판을 받을 때마다 `gh auth token`을 읽습니다. gh에서 로그아웃하면 웹 설정 '업데이트'에 '받을 권한이 없습니다'가 뜹니다
+- 지원: Apple Silicon Mac, x86_64 Linux(gh를 미리 깔아야 함)
+- 옵션: `--tag aivengers-vX.Y.Z`(기본 `aivengers-main`). 나머지 인자는 `aivengers setup`에 그대로 넘깁니다. 에이전트가 돌릴 때는 `AIVENGERS_NO_TTY=1`
+
 ### Mac(에이전트용)
 
 사람이 Mac Claude Code에 붙여 넣는 한 줄:

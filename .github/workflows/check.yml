@@ -20,9 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck
-        run: shellcheck install.sh test/bootstrap.test.sh
+        run: shellcheck install.sh server.sh test/bootstrap.test.sh test/server.test.sh
       - name: test
-        run: sh test/bootstrap.test.sh
+        run: |
+          sh test/bootstrap.test.sh
+          sh test/server.test.sh
       # 본체 사본(mirror.sha256에 적힌 파일)은 여기서 손으로 고치지 않는다. 본체를 고치면 mirror 워크플로가 맞춘다.
       - name: 본체 사본이 mirror.sha256과 같은지
         run: |
@@ -68,5 +70,6 @@ jobs:
         run: |
           /bin/bash --version | head -n 1
           BOOT_BASH=/bin/bash sh test/bootstrap.test.sh
+          BOOT_BASH=/bin/bash sh test/server.test.sh
       - name: 플랫폼 확인을 켠 채 도움말
         run: /bin/bash install.sh --help
