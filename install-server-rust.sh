@@ -19,7 +19,7 @@ See `aivengers setup` in docs/install-server-rust.md for the install options.
 EOF
 }
 
-die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+die() { printf '%s Error: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; exit 1; }
 
 action=setup
 bootstrap=
