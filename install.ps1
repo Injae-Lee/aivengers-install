@@ -1,18 +1,18 @@
 ﻿<#
 .SYNOPSIS
-  Aivengers docker 서버 설치기 — Windows(WSL2) 래퍼(AIV-578, 계획 AIV-574 7절 U9).
+  Aivengers Rust 서버 설치기 — Windows(WSL2) 래퍼(AIV-578, Rust 전환 AIV-1669).
 
 .DESCRIPTION
   WSL2 확인 → 배포판(기본 Ubuntu-24.04)의 systemd 켜기 → 권한이 필요한 준비를 root로(회사 인증서 신뢰, apt 패키지,
-  docker 데몬, docker 그룹) → GitHub 인증(gh 기기 인증 또는 deploy key) → 배포판 안에 저장소 받기 → 배포판 안에서
-  scripts/install.sh 실행(Linux면 scripts/install-linux.sh로 넘어가 이미지 빌드 → 서버 기동 → 헬스).
+  봇 컴퓨터용 docker 데몬, docker 그룹) → GitHub 인증(gh 기기 인증 또는 deploy key) → 배포판 안에 저장소 받기 → 배포판 안에서
+  scripts/update-linux.sh install(릴리스의 Linux 판 받기·sha256 확인 → aivengers setup --with-docker: 서비스 등록·WSL 상주 작업·헬스).
   끝나면 접속 앱을 연다(앱을 깔지 않았으면 Windows 브라우저로 http://127.0.0.1:45180, WSL 포트 전달).
-  데이터는 WSL 배포판 안 ~/.local/share/aivengers(XDG)에 둔다. C:\(/mnt/c)에는 두지 않는다(SQLite 잠금·속도·권한).
+  데이터는 WSL 배포판 안 ~/Aivengers(옛 docker 서버를 넘겨받으면 그 폴더)에 둔다. C:\(/mnt/c)에는 두지 않는다(SQLite 잠금·속도·권한).
 
-  접속 앱·호스트 실행기(AIV-668): GitHub 릴리스의 서명 없는 앱 zip(Aivengers-Desktop-win-x64.zip)을 WSL 안 gh로 받아
-  %LOCALAPPDATA%\Programs\Aivengers Desktop에 깔고 시작 메뉴 바로 가기를 만든다. 실행기는 기본으로 켠다(desktop.json hostRunner,
-  서버 prod.env AIVENGERS_HOST_RUNNER=1). 로그인할 때 열기도 기본으로 켠다: 앱이 HKCU Run에 감시 스크립트를 등록해 다음 로그인부터
-  앱을 띄우고 크래시 때 다시 띄운다(apps/desktop/src/win-keep-alive.ts). Git for Windows가 없으면 winget으로 깐다(사용자 범위).
+  접속 앱(AIV-668): GitHub 릴리스의 서명 없는 앱 zip(Aivengers-Desktop-win-x64.zip)을 WSL 안 gh로 받아
+  %LOCALAPPDATA%\Programs\Aivengers Desktop에 깔고 시작 메뉴 바로 가기를 만든다. 로그인할 때 열기는 기본으로 켠다: 앱이 HKCU Run에
+  감시 스크립트를 등록해 다음 로그인부터 앱을 띄우고 크래시 때 다시 띄운다(apps/desktop/src/win-keep-alive.ts).
+  호스트 실행기는 끈다(desktop.json hostRunner false): Rust 서버에는 실행기 연결이 없다. Git for Windows가 없으면 winget으로 깐다(사용자 범위).
 
   비대화형(AIV-594): root가 필요한 단계는 'wsl -u root'로 돌려 sudo 비밀번호를 묻지 않는다. WSL 안 설치기는 AIV_SUDO='sudo -n'으로
   돌아 혹시 sudo가 필요해도 기다리지 않고 실패한다. 에이전트(Claude Code 등)가 백그라운드로 돌려도 멈춰 서지 않는다.
@@ -25,8 +25,9 @@
   끝나면 Claude 로그인 터미널 창을 띄운다(이미 로그인돼 있으면 건너뜀). 기록: %LOCALAPPDATA%\Aivengers\logs\install-*.log
 
   다시 설치·업그레이드(AIV-694): 이미 설치된 Windows에서도 같은 명령을 그대로 다시 돌린다. -Distro를 주지 않으면 설치 때 쓴 배포판
-  (desktop.json의 dataDir·repoDir, 없으면 prod.env가 있는 배포판)을 찾아 쓰고, 있는 prod.env의 포트(AIV_PORT)로 확인한다.
-  데이터·설정·토큰·Claude 로그인은 그대로 두고 저장소만 fast-forward해 다시 배포한다. 사본에 바뀐 파일이 있으면 받지 않고
+  (desktop.json의 dataDir·repoDir, 없으면 server.env·prod.env가 있는 배포판)을 찾아 쓰고, 있는 설정의 포트로 확인한다.
+  데이터·설정·토큰·Claude 로그인은 그대로 두고 저장소를 fast-forward한 뒤 서버를 새 판으로 올린다(aivengers update apply).
+  옛 docker 서버 설치(prod.env)면 그 컨테이너를 멈추고 같은 데이터 폴더를 Rust 서버가 넘겨받는다. 사본에 바뀐 파일이 있으면 받지 않고
   'REPO_DIRTY'와 목록·git stash 명령을 찍고 멈춘다(종료 코드 1, WSL 안 6). gh 로그인이 없는 배포판(-DeployKey 설치)은 앱을 받지 못해
   할 일과 함께 'APP_NOT_INSTALLED'를 찍는다.
 
@@ -51,13 +52,12 @@ param(
   [string]$Branch = 'main',
   # 서버 포트(127.0.0.1에만 게시).
   [ValidateRange(1024, 65535)][int]$Port = 45180,
-  # 회사 TLS 검사 루트 인증서 PEM(Windows 경로). 주면 시스템 CA 묶음 대신 이 파일을 봇 컴퓨터·서버가 믿는다.
+  # 회사 TLS 검사 루트 인증서 PEM(Windows 경로). 주면 배포판 신뢰 목록에 더한다(서버·봇 컴퓨터는 그 시스템 CA 묶음을 씀).
   # 주지 않으면 Windows 신뢰 루트 저장소(LocalMachine·CurrentUser Root)를 PEM으로 내보내 쓴다(Mac의 시스템 키체인 내보내기와 같은 뜻).
   [string]$CaFile = '',
   # Windows 신뢰 루트 내보내기를 끈다(-CaFile도 없으면 WSL 시스템 CA 묶음만).
   [switch]$NoWindowsCa,
-  # 호스트 실행기는 기본으로 켠다(AIV-668): desktop.json "hostRunner": true + 서버 prod.env AIVENGERS_HOST_RUNNER=1.
-  # -HostRunner는 옛 명령 호환용(뜻 없음), -NoHostRunner면 둘 다 건드리지 않는다.
+  # 옛 명령 호환용(뜻 없음). Rust 서버는 호스트 실행기 연결을 받지 않아 설치기가 desktop.json hostRunner를 끈다.
   [switch]$HostRunner,
   [switch]$NoHostRunner,
   # 접속 앱(Windows exe, 서명 없음)을 깔지 않는다(AIV-668). 기본은 GitHub 릴리스의 zip을 받아 %LOCALAPPDATA%\Programs\Aivengers Desktop에 깖.
@@ -134,9 +134,9 @@ function Get-InDistroLine([string]$Script, [string]$Name = '') {
 
 # 다시 설치·업그레이드(AIV-694): -Distro를 주지 않았을 때 이미 설치된 배포판을 찾는다. 못 찾으면 $null.
 # ① desktop.json의 dataDir·repoDir(\\wsl.localhost\<배포판>\… 또는 \\wsl$\<배포판>\…)에 적힌 배포판이 있으면 그것(-ConfigOnly면 있는지 보지 않음)
-# ② 기본 배포판($Distro)이 없으면 설정(~/.config/aivengers/prod.env)이 있는 배포판(docker-desktop* 제외)
+# ② 기본 배포판($Distro)이 없으면 설정(~/.config/aivengers/server.env, 옛 docker 설치는 prod.env)이 있는 배포판(docker-desktop* 제외)
 # 돌려주는 값: @{ name; from }
-$ProdEnvProbe = 'f="${XDG_CONFIG_HOME:-$HOME/.config}/aivengers/prod.env"; [ -f "$f" ] && echo yes || true'
+$ProdEnvProbe = 'd="${XDG_CONFIG_HOME:-$HOME/.config}/aivengers"; { [ -f "$d/server.env" ] || [ -f "$d/prod.env" ]; } && echo yes || true'
 function Find-InstalledDistro([string[]]$Names, [switch]$ConfigOnly) {
   $cfg = Join-Path $AppDir 'desktop.json'
   if (Test-Path -LiteralPath $cfg -PathType Leaf) {
@@ -158,10 +158,10 @@ function Find-InstalledDistro([string[]]$Names, [switch]$ConfigOnly) {
   }
   return $null
 }
-# $Distro에 설정(prod.env)이 있으면 서버 포트(AIV_PORT, 없거나 이상하면 compose 기본 45180), 없으면 0.
+# $Distro에 설정이 있으면 서버 포트(server.env AIVENGERS_PORT, 옛 docker 설치는 prod.env AIV_PORT, 없거나 이상하면 45180), 없으면 0.
 function Get-InstalledPort {
-  $lines = @(Get-InDistroLine 'f="${XDG_CONFIG_HOME:-$HOME/.config}/aivengers/prod.env"; if [ -f "$f" ]; then echo prod.env; sed -n "s/^AIV_PORT=//p" "$f" | tail -n 1; fi')
-  if ($lines.Count -lt 1 -or $lines[0] -ne 'prod.env') { return 0 }
+  $lines = @(Get-InDistroLine 'd="${XDG_CONFIG_HOME:-$HOME/.config}/aivengers"; if [ -f "$d/server.env" ]; then echo found; sed -n "s/^AIVENGERS_PORT=//p" "$d/server.env" | tail -n 1; elif [ -f "$d/prod.env" ]; then echo found; sed -n "s/^AIV_PORT=//p" "$d/prod.env" | tail -n 1; fi')
+  if ($lines.Count -lt 1 -or $lines[0] -ne 'found') { return 0 }
   $p = 0
   if ($lines.Count -ge 2 -and [int]::TryParse($lines[1], [ref]$p) -and $p -ge 1024 -and $p -le 65535) { return $p }
   return 45180
@@ -201,7 +201,7 @@ function Export-WindowsRootCa([string]$Dest) {
 }
 
 # 접속 앱 설정(%LOCALAPPDATA%\Aivengers\desktop.json, docs/desktop-client-mode.md 'Windows')에 이 설치의 자리를 쓴다.
-# 있는 다른 키(openAtLogin·clientPort 등)는 그대로 두고 mode·dataDir·repoDir·node(있을 때)·hostRunner(켰을 때)만 바꾼다.
+# 있는 다른 키(openAtLogin·clientPort 등)는 그대로 두고 넘긴 키(mode·dataDir·repoDir·hostRunner 등)만 바꾼다.
 function Write-DesktopConfig([string]$File, [hashtable]$Values) {
   $obj = [ordered]@{}
   if (Test-Path -LiteralPath $File -PathType Leaf) {
@@ -217,16 +217,6 @@ function Write-DesktopConfig([string]$File, [hashtable]$Values) {
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $File) | Out-Null
   $json = ($obj | ConvertTo-Json -Depth 5)
   [System.IO.File]::WriteAllText($File, $json + "`n", (New-Object System.Text.UTF8Encoding($false)))
-}
-
-# Windows의 Node 24 이상(호스트 실행기용). 없으면 빈 값(앱이 내장 Node를 씀).
-function Find-WindowsNode24 {
-  $cmd = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $cmd) { return '' }
-  $v = (& $cmd.Source -v 2>$null) -replace '^v', ''
-  $major = 0
-  if ($v -and [int]::TryParse(($v -split '\.')[0], [ref]$major) -and $major -ge 24) { return $cmd.Source }
-  return ''
 }
 
 # ---- 접속 앱 설치(AIV-668) ----
@@ -493,18 +483,16 @@ fi
 echo "==> 사용자 $U (uid $(id -u "$U")), 기본 사용자로 둠"
 '@
 
-# Claude 로그인 창(배포판 터미널). docker exec -it라 표준 입력이 터미널이어야 해서 스크립트를 파일로 쓴 뒤 bash로 돌린다.
-$ClaudeLoginScript = @'
-echo "Aivengers: Claude 로그인"
-echo "아래 주소를 브라우저에서 열어 승인하고, 받은 코드를 이 창에 붙여 넣으세요."
-docker exec -it aivengers-server-1 claude auth login --claudeai
-echo
-docker exec aivengers-server-1 claude auth status 2>/dev/null | grep -E 'loggedIn' || true
+# Claude 로그인 창(배포판 터미널). 서버가 알려 준 로그인 명령(봇이 쓰는 앱 전용 Claude 폴더)을 저장소 사본의 update-linux.sh가 돌린다.
+# 로그인은 표준 입력이 터미널이어야 해서 스크립트를 파일로 쓴 뒤 bash로 돌린다.
+$UpdateLinux = '"${XDG_DATA_HOME:-$HOME/.local/share}/aivengers-src/scripts/update-linux.sh"'
+$ClaudeLoginScript = @"
+bash $UpdateLinux claude-login
 read -r -p "끝나면 Enter로 이 창을 닫으세요 " _
-'@
+"@
 
 function Open-ClaudeLoginWindow {
-  $logged = Get-InDistroLine "docker exec aivengers-server-1 claude auth status 2>/dev/null | grep -Eq '`"loggedIn`"[[:space:]]*:[[:space:]]*true' && echo yes || echo no"
+  $logged = Get-InDistroLine "bash $UpdateLinux claude-status 2>/dev/null || true"
   if ($logged -contains 'yes') { Write-Step 'Claude 로그인 돼 있음(건너뜀)'; return }
   $b64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($ClaudeLoginScript -replace "`r`n", "`n")))
   Start-Process -FilePath 'wsl.exe' -ArgumentList "-d $Distro -- bash -c `"echo $b64 | base64 -d > /tmp/aivengers-claude-login.sh; exec bash /tmp/aivengers-claude-login.sh`""
@@ -605,7 +593,7 @@ if ($AppOnly) {
 }
 
 # ---- 1 Windows·WSL 확인(없으면 켜기, AIV-616) ----
-if ($env:OS -ne 'Windows_NT') { Exit-Install 'Windows에서 돌리는 설치기입니다. Linux는 scripts/install.sh, Mac은 scripts/install.sh' }
+if ($env:OS -ne 'Windows_NT') { Exit-Install 'Windows에서 돌리는 설치기입니다. Mac·Linux는 aivengers-install의 server.sh' }
 if ([Environment]::OSVersion.Version.Build -lt 19041) {
   Exit-Install "Windows 10 2004(빌드 19041) 이상이 필요합니다(지금 $([Environment]::OSVersion.Version)). Windows 업데이트 뒤 다시 돌리세요"
 }
@@ -671,7 +659,7 @@ if ($verLine -and ($verLine -split '\s+')[-1] -eq '1') {
 }
 Write-Step "WSL 배포판 $Distro (WSL2)"
 
-# ---- 2 systemd(docker 데몬용) ----
+# ---- 2 systemd(서버 사용자 서비스·docker 데몬용) ----
 $systemdCheck = @'
 grep -Eqs '^[[:space:]]*systemd[[:space:]]*=[[:space:]]*true' /etc/wsl.conf
 '@
@@ -715,11 +703,11 @@ if ($wslUser -eq 'root') {
 }
 Write-Step "WSL 사용자 $wslUser"
 
-# 이미 설치된 Windows(AIV-694): 설정(prod.env)이 있으면 그대로 두고 그 포트로 서버가 뜬다. 응답 확인·브라우저도 그 포트로 한다.
-# (WSL 안 설치기도 같은 규칙: 있는 prod.env의 AIV_PORT가 --port보다 먼저.)
+# 이미 설치된 Windows(AIV-694): 설정(server.env, 옛 docker 설치는 prod.env)이 있으면 그대로 두고 그 포트로 서버가 뜬다. 응답 확인·브라우저도 그 포트로 한다.
+# (WSL 안 update-linux.sh install도 같은 규칙: 있는 설정의 포트가 --port보다 먼저.)
 $oldPort = Get-InstalledPort
 if ($oldPort -gt 0) {
-  if ($BoundArgs.ContainsKey('Port') -and $Port -ne $oldPort) { Write-Step "주의: -Port $Port 대신 있는 설정의 포트 $oldPort 를 씁니다(prod.env AIV_PORT. 바꾸려면 그 파일을 고침)" }
+  if ($BoundArgs.ContainsKey('Port') -and $Port -ne $oldPort) { Write-Step "주의: -Port $Port 대신 있는 설정의 포트 $oldPort 를 씁니다(server.env·prod.env)" }
   $Port = $oldPort
   Write-Step "기존 설치 있음(배포판 $Distro, 포트 $Port): 데이터·설정은 그대로 두고 새 판으로 올립니다"
 }
@@ -747,8 +735,8 @@ $dryFlag = if ($DryRun) { '1' } else { '0' }
 # ---- 4 준비(root, AIV-594 G2) ----
 # sudo 비밀번호 없이 끝나게 권한이 필요한 일은 여기서 'wsl -u root'로 한다. 이미 돼 있으면 건너뛴다(멱등).
 # - 회사 인증서: apt·git·gh가 회사 TLS 검사 너머 GitHub에 붙게 배포판 신뢰 목록에 더함
-# - 패키지: install-linux.sh --install-docker가 까는 것과 같은 목록 + gh(GitHub 기기 인증)
-# - docker 데몬 켜기(systemd), 기본 사용자를 docker 그룹에
+# - 패키지: git·gh(GitHub 기기 인증)·curl·ripgrep(봇 검색, aivengers setup이 sudo 없이 확인)·python3(로그인 명령 읽기)·docker(봇 컴퓨터)
+# - docker 데몬 켜기(systemd), 기본 사용자를 docker 그룹에(aivengers setup --with-docker가 docker info로 확인)
 $prep = @'
 set -eu
 DRY=__DRY__
@@ -773,7 +761,7 @@ if [ -n "$CA" ]; then
   fi
 fi
 need=""
-for p in git:git gh:gh curl:curl openssl:openssl sqlite3:sqlite3 ssh-keygen:openssh-client docker:docker.io; do
+for p in git:git gh:gh curl:curl openssl:openssl sqlite3:sqlite3 ssh-keygen:openssh-client rg:ripgrep python3:python3 docker:docker.io; do
   command -v "${p%%:*}" >/dev/null 2>&1 || need="$need ${p#*:}"
 done
 docker compose version >/dev/null 2>&1 || need="$need docker-compose-v2"
@@ -896,14 +884,10 @@ else
 fi
 echo "==> 커밋: $(git -C "$SRC" log -1 --format='%h %s')"
 cd "$SRC"
-# sudo가 필요해져도 비밀번호를 기다리지 않고 실패하게(준비 단계에서 끝냈어야 함).
-export AIV_SUDO="${AIV_SUDO:-sudo -n}"
-exec bash scripts/install.sh "${INSTALL_ARGS[@]}"
+# Rust 서버 설치·업그레이드(AIV-1669). 회사 인증서는 준비 단계에서 배포판 신뢰 목록에 넣었다(서버가 그 묶음을 씀).
+exec bash scripts/update-linux.sh install "${INSTALL_ARGS[@]}"
 '@
-$installArgs = @('--install-docker', '--port', "$Port")
-if ($wslCa) { $installArgs += @('--ca-file', $wslCa) }
-# 서버 쪽 실행기 스위치(AIV-668): prod.env AIVENGERS_HOST_RUNNER=1. 앱 쪽(desktop.json hostRunner)만 켜면 서버가 연결을 받지 않는다.
-if (-not $NoHostRunner) { $installArgs += '--host-runner' }
+$installArgs = @('--port', "$Port")
 if ($DryRun) { $installArgs += '--dry-run' }
 $install = $install.Replace('__REPO__', (ConvertTo-BashQuoted $RepoUrl)).Replace('__BRANCH__', (ConvertTo-BashQuoted $Branch))
 $install = $install.Replace('__DRY__', $dryFlag).Replace('__DEPLOYKEY__', $(if ($DeployKey) { '1' } else { '0' }))
@@ -932,20 +916,19 @@ else { Install-GitForWindows }
 
 # ---- 7 접속 앱 설정(AIV-581·594·668) ----
 # 접속 앱(Windows)과 호스트 실행기가 읽는 자리.
-# dataDir·repoDir는 WSL 공유 경로(\\wsl.localhost\<배포판>\...). 실행기는 의존성이 없어 repoDir의 packages/host-runner를 그대로 돌린다.
-# 실행기(hostRunner)·로그인할 때 열기(openAtLogin)는 기본으로 켠다. 앱이 openAtLogin을 읽어 HKCU Run 감시자를 등록한다(win-keep-alive.ts).
+# dataDir는 서버 데이터 폴더(server.env의 AIVENGERS_HOME), repoDir는 저장소 사본. 둘 다 WSL 공유 경로(\\wsl.localhost\<배포판>\...)다.
+# 앱은 repoDir에서 배포판을 읽어 업데이트(update-windows.ps1)·Claude 로그인 창을 연다. 로그인할 때 열기(openAtLogin)는 기본으로 켠다.
+# 호스트 실행기(hostRunner)는 끈다: Rust 서버에는 실행기 연결이 없다(옛 docker 설치에서 켠 값도 끔).
+if ($HostRunner -or $NoHostRunner) { Write-Step '-HostRunner·-NoHostRunner는 뜻이 없습니다(Rust 서버는 호스트 실행기 연결을 받지 않음)' }
 $cfgDir = Join-Path $localApp 'Aivengers'
 $cfgFile = Join-Path $cfgDir 'desktop.json'
-$paths = Get-InDistroLine 'wslpath -w "${XDG_DATA_HOME:-$HOME/.local/share}/aivengers"; wslpath -w "${XDG_DATA_HOME:-$HOME/.local/share}/aivengers-src"'
-if ($DryRun) { Write-Step "(dry-run) $cfgFile 에 mode·dataDir·repoDir·node·hostRunner·openAtLogin·appDir 쓰기" }
+$paths = Get-InDistroLine 'd="${XDG_CONFIG_HOME:-$HOME/.config}/aivengers/server.env"; h=$(sed -n "s/^AIVENGERS_HOME=//p" "$d" 2>/dev/null | tail -n 1); wslpath -w "${h:-$HOME/Aivengers}"; wslpath -w "${XDG_DATA_HOME:-$HOME/.local/share}/aivengers-src"'
+if ($DryRun) { Write-Step "(dry-run) $cfgFile 에 mode·dataDir·repoDir·hostRunner(끔)·openAtLogin·appDir 쓰기" }
 elseif ($paths.Count -ge 2) {
-  $vals = @{ mode = 'client'; dataDir = $paths[0]; repoDir = $paths[1]; openAtLogin = (-not $NoLoginItem) }
-  $node = Find-WindowsNode24
-  if ($node) { $vals['node'] = $node }
-  if (-not $NoHostRunner) { $vals['hostRunner'] = $true }
+  $vals = @{ mode = 'client'; dataDir = $paths[0]; repoDir = $paths[1]; openAtLogin = (-not $NoLoginItem); hostRunner = $false }
   if ($appExe) { $vals['appDir'] = $appInstallDir; $vals['appRelease'] = $appTag }
   Write-DesktopConfig $cfgFile $vals
-  Write-Step "접속 앱 설정: $cfgFile (dataDir $($paths[0]), repoDir $($paths[1])$(if ($node) { ", node $node" }), 실행기 $(if ($NoHostRunner) { '그대로' } else { '켬' }), 로그인할 때 열기 $(-not $NoLoginItem))"
+  Write-Step "접속 앱 설정: $cfgFile (dataDir $($paths[0]), repoDir $($paths[1]), 로그인할 때 열기 $(-not $NoLoginItem))"
 } else {
   Write-Step "주의: WSL 경로를 읽지 못해 $cfgFile 을 쓰지 않았습니다(접속 앱·실행기에만 필요)"
 }
