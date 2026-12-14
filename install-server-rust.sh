@@ -7,7 +7,7 @@ usage() {
   cat <<'EOF'
 Usage:
   bash install-server-rust.sh --bootstrap /path/to/aivengers --bootstrap-sha256 SHA256
-      [--tag aivengers-vX.Y.Z] [--with-docker | --install-docker] [--with-honcho] [--adopt-data]
+      [--tag aivengers-vX.Y.Z] [--with-docker | --install-docker] [--adopt-data]
   bash install-server-rust.sh (--check | --update) [--tag aivengers-vX.Y.Z]
 
 Downloads use `gh auth token` (sign in with gh), or AIVENGERS_RELEASE_TOKEN_FILE if set
