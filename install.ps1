@@ -761,7 +761,7 @@ if [ -n "$CA" ]; then
   fi
 fi
 need=""
-for p in git:git gh:gh curl:curl openssl:openssl sqlite3:sqlite3 ssh-keygen:openssh-client rg:ripgrep python3:python3 docker:docker.io; do
+for p in git:git gh:gh curl:curl openssl:openssl sqlite3:sqlite3 ssh-keygen:openssh-client rg:ripgrep bwrap:bubblewrap python3:python3 docker:docker.io; do
   command -v "${p%%:*}" >/dev/null 2>&1 || need="$need ${p#*:}"
 done
 docker compose version >/dev/null 2>&1 || need="$need docker-compose-v2"
@@ -805,6 +805,11 @@ BRANCH=__BRANCH__
 DRY=__DRY__
 DEPLOY_KEY=__DEPLOYKEY__
 INSTALL_ARGS=(__ARGS__)
+DESKTOP_CONFIG=__DESKTOP_CONFIG__
+if [ -n "$DESKTOP_CONFIG" ]; then
+  AIV_LEGACY_DESKTOP=$(wslpath -a "$DESKTOP_CONFIG")
+  export AIV_LEGACY_DESKTOP
+fi
 export GIT_TERMINAL_PROMPT=0
 SRC="${XDG_DATA_HOME:-$HOME/.local/share}/aivengers-src"
 case "$SRC" in /mnt/[A-Za-z]/*) echo "실패: 저장소 자리 $SRC 가 Windows 드라이브입니다" >&2; exit 1 ;; esac
@@ -891,6 +896,9 @@ $installArgs = @('--port', "$Port")
 if ($DryRun) { $installArgs += '--dry-run' }
 $install = $install.Replace('__REPO__', (ConvertTo-BashQuoted $RepoUrl)).Replace('__BRANCH__', (ConvertTo-BashQuoted $Branch))
 $install = $install.Replace('__DRY__', $dryFlag).Replace('__DEPLOYKEY__', $(if ($DeployKey) { '1' } else { '0' }))
+$desktopConfig = Join-Path $AppDir 'desktop.json'
+if (-not (Test-Path -LiteralPath $desktopConfig -PathType Leaf)) { $desktopConfig = '' }
+$install = $install.Replace('__DESKTOP_CONFIG__', (ConvertTo-BashQuoted ($desktopConfig -replace '\\', '/')))
 $install = $install.Replace('__ARGS__', (($installArgs | ForEach-Object { ConvertTo-BashQuoted $_ }) -join ' '))
 
 Write-Step 'WSL 안에서 GitHub 인증 → 저장소 받기 → 설치기(비밀번호를 묻지 않음, GitHub 승인은 기다림)'
