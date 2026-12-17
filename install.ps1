@@ -6,13 +6,8 @@
   WSL2 확인 → 배포판(기본 Ubuntu-24.04)의 systemd 켜기 → 권한이 필요한 준비를 root로(회사 인증서 신뢰, apt 패키지,
   봇 컴퓨터용 docker 데몬, docker 그룹) → GitHub 인증(gh 기기 인증 또는 deploy key) → 배포판 안에 저장소 받기 → 배포판 안에서
   scripts/update-linux.sh install(릴리스의 Linux 판 받기·sha256 확인 → aivengers setup --with-docker: 서비스 등록·WSL 상주 작업·헬스).
-  끝나면 접속 앱을 연다(앱을 깔지 않았으면 Windows 브라우저로 http://127.0.0.1:45180, WSL 포트 전달).
+  설치 후 Windows 브라우저에서 WSL 서버 주소를 연다.
   데이터는 WSL 배포판 안 ~/Aivengers(옛 docker 서버를 넘겨받으면 그 폴더)에 둔다. C:\(/mnt/c)에는 두지 않는다(SQLite 잠금·속도·권한).
-
-  접속 앱(AIV-668): GitHub 릴리스의 서명 없는 앱 zip(Aivengers-Desktop-win-x64.zip)을 WSL 안 gh로 받아
-  %LOCALAPPDATA%\Programs\Aivengers Desktop에 깔고 시작 메뉴 바로 가기를 만든다. 로그인할 때 열기는 기본으로 켠다: 앱이 HKCU Run에
-  감시 스크립트를 등록해 다음 로그인부터 앱을 띄우고 크래시 때 다시 띄운다(apps/desktop/src/win-keep-alive.ts).
-  호스트 실행기는 끈다(desktop.json hostRunner false): Rust 서버에는 실행기 연결이 없다. Git for Windows가 없으면 winget으로 깐다(사용자 범위).
 
   비대화형(AIV-594): root가 필요한 단계는 'wsl -u root'로 돌려 sudo 비밀번호를 묻지 않는다. WSL 안 설치기는 AIV_SUDO='sudo -n'으로
   돌아 혹시 sudo가 필요해도 기다리지 않고 실패한다. 에이전트(Claude Code 등)가 백그라운드로 돌려도 멈춰 서지 않는다.
@@ -28,8 +23,7 @@
   (desktop.json의 dataDir·repoDir, 없으면 server.env·prod.env가 있는 배포판)을 찾아 쓰고, 있는 설정의 포트로 확인한다.
   데이터·설정·토큰·Claude 로그인은 그대로 두고 저장소를 fast-forward한 뒤 서버를 새 판으로 올린다(aivengers update apply).
   옛 docker 서버 설치(prod.env)면 그 컨테이너를 멈추고 같은 데이터 폴더를 Rust 서버가 넘겨받는다. 사본에 바뀐 파일이 있으면 받지 않고
-  'REPO_DIRTY'와 목록·git stash 명령을 찍고 멈춘다(종료 코드 1, WSL 안 6). gh 로그인이 없는 배포판(-DeployKey 설치)은 앱을 받지 못해
-  할 일과 함께 'APP_NOT_INSTALLED'를 찍는다.
+  'REPO_DIRTY'와 목록·git stash 명령을 찍고 멈춘다(종료 코드 1, WSL 안 6).
 
   사람 손 단계(화면 승인뿐): UAC '예'(WSL을 처음 켤 때), 재부팅(WSL 기능이 처음 켜질 때만), GitHub 기기 코드 승인(또는 deploy key 등록),
   Claude 로그인 브라우저 승인, Slack 토큰(웹 설정).
@@ -57,22 +51,9 @@ param(
   [string]$CaFile = '',
   # Windows 신뢰 루트 내보내기를 끈다(-CaFile도 없으면 WSL 시스템 CA 묶음만).
   [switch]$NoWindowsCa,
-  # 옛 명령 호환용(뜻 없음). Rust 서버는 호스트 실행기 연결을 받지 않아 설치기가 desktop.json hostRunner를 끈다.
-  [switch]$HostRunner,
-  [switch]$NoHostRunner,
-  # 접속 앱(Windows exe, 서명 없음)을 깔지 않는다(AIV-668). 기본은 GitHub 릴리스의 zip을 받아 %LOCALAPPDATA%\Programs\Aivengers Desktop에 깖.
-  [switch]$NoApp,
-  # 릴리스 대신 이 zip(Windows 경로)으로 앱을 깐다. 옆에 <zip>.sha256이 있으면 맞춰 본다.
-  [string]$AppZip = '',
-  # 받을 릴리스 태그(예: desktop-v0.2.0). 비우면 최신 릴리스.
-  [string]$AppRelease = '',
-  # 접속 앱만 바꾼다(AIV-671 업데이트 버튼의 앱 단계, scripts/update-windows.ps1이 부름). WSL·GitHub·서버 단계를 건너뛰고
-  # 릴리스(또는 -AppRelease·-AppZip)의 앱으로 바꾼 뒤 다시 연다. desktop.json appRelease가 이미 최신 릴리스면 그대로 둔다.
-  [switch]$AppOnly,
-  # 로그인할 때 앱을 열지 않는다(desktop.json "openAtLogin": false). 기본은 켬(감시자가 크래시 때 다시 띄움).
-  [switch]$NoLoginItem,
-  # Git for Windows가 없을 때 winget으로 깔지 않는다(호스트 작업 봇의 셸·git용).
+  # 기존 명령 호환용. WSL 설치는 항상 브라우저를 쓴다.
   [switch]$NoGit,
+  [switch]$NoApp,
   # gh 로그인 대신 읽기 전용 deploy key(배포판 안 ~/.local/state/aivengers/deploy_key). 처음에는 공개 키를 보여 주고 멈춘다
   # (종료 코드 2). 저장소 주인이 Deploy keys에 넣은 뒤 같은 명령을 다시 돌린다.
   [switch]$DeployKey,
@@ -200,199 +181,8 @@ function Export-WindowsRootCa([string]$Dest) {
   return $seen.Count
 }
 
-# 접속 앱 설정(%LOCALAPPDATA%\Aivengers\desktop.json, docs/desktop-client-mode.md 'Windows')에 이 설치의 자리를 쓴다.
-# 있는 다른 키(openAtLogin·clientPort 등)는 그대로 두고 넘긴 키(mode·dataDir·repoDir·hostRunner 등)만 바꾼다.
-function Write-DesktopConfig([string]$File, [hashtable]$Values) {
-  $obj = [ordered]@{}
-  if (Test-Path -LiteralPath $File -PathType Leaf) {
-    try {
-      $old = Get-Content -LiteralPath $File -Raw -Encoding UTF8 | ConvertFrom-Json
-      foreach ($p in $old.PSObject.Properties) { $obj[$p.Name] = $p.Value }
-    } catch {
-      Copy-Item -LiteralPath $File -Destination "$File.broken" -Force
-      Write-Step "desktop.json을 읽지 못해 $File.broken 으로 남기고 새로 씁니다"
-    }
-  }
-  foreach ($k in $Values.Keys) { $obj[$k] = $Values[$k] }
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $File) | Out-Null
-  $json = ($obj | ConvertTo-Json -Depth 5)
-  [System.IO.File]::WriteAllText($File, $json + "`n", (New-Object System.Text.UTF8Encoding($false)))
-}
-
-# ---- 접속 앱 설치(AIV-668) ----
-# 릴리스 자산 이름(.github/workflows/windows-release.yml과 같음). 옆에 <이름>.sha256(sha256sum 형식)이 함께 올라간다.
-$AppAsset = 'Aivengers-Desktop-win-x64.zip'
-$AppExeName = 'Aivengers Desktop.exe'
-
-# 릴리스 zip을 배포판 안 gh(설치 5단계에서 로그인)로 받는다. 저장소가 비공개라 브라우저 주소로는 못 받는다.
-# 받은 곳은 Windows 폴더(/mnt/c/...)다. 받은 태그는 같은 폴더 release.txt에 쓴다. gh 로그인이 없으면 3(-DeployKey 설치 등), 릴리스·자산이 없으면 4.
-$AppFetchScript = @'
-set -euo pipefail
-SLUG=__SLUG__
-TAG=__TAG__
-DEST=__DEST__
-ASSET=__ASSET__
-command -v gh >/dev/null 2>&1 || { echo "gh가 없습니다" >&2; exit 3; }
-gh auth status -h github.com >/dev/null 2>&1 || { echo "배포판 안 gh가 GitHub에 로그인돼 있지 않습니다" >&2; exit 3; }
-if [ -z "$TAG" ]; then
-  TAG=$(gh release view --repo "$SLUG" --json tagName -q .tagName 2>/dev/null || true)
-  [ -n "$TAG" ] || { echo "$SLUG 에 릴리스가 없습니다" >&2; exit 4; }
-fi
-mkdir -p "$DEST"
-rm -f "$DEST/$ASSET" "$DEST/$ASSET.sha256"
-echo "==> 접속 앱 받기: $SLUG $TAG $ASSET"
-gh release download "$TAG" --repo "$SLUG" --pattern "$ASSET" --pattern "$ASSET.sha256" --dir "$DEST" \
-  || { echo "$TAG 릴리스에 $ASSET 이 없습니다(windows-release 워크플로가 올림)" >&2; exit 4; }
-[ -s "$DEST/$ASSET" ] || { echo "받은 파일이 비었습니다: $DEST/$ASSET" >&2; exit 4; }
-printf '%s\n' "$TAG" > "$DEST/release.txt"
-echo "==> 받음: $TAG"
-'@
-
-# 감시자(keep-alive.ps1)와 앱을 끝낸다. 감시자를 먼저 끝내야 앱을 끄는 사이 다시 띄우지 않는다.
-function Stop-DesktopApp {
-  $keepers = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine -like '*\Aivengers\keep-alive.ps1*' })
-  foreach ($k in $keepers) { Stop-Process -Id $k.ProcessId -Force -ErrorAction SilentlyContinue }
-  $apps = @(Get-Process -Name ([System.IO.Path]::GetFileNameWithoutExtension($AppExeName)) -ErrorAction SilentlyContinue)
-  if ($apps.Count -gt 0) {
-    Write-Step "도는 접속 앱을 끝냅니다($($apps.Count)개 프로세스, 감시자 $($keepers.Count)개)"
-    $apps | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-  }
-}
-
-# 실행기 판(AIV-714). 실행기는 의존성 없이 저장소 사본의 packages/host-runner만 읽으므로 그 폴더의 git tree 해시를 판으로 본다.
-# 실행기를 켜지 않았거나(desktop.json hostRunner) 저장소 자리·git을 읽지 못하면 빈 값(그때는 견주지 않는다).
-function Get-HostRunnerTree([string]$ConfigFile) {
-  if (-not (Test-Path -LiteralPath $ConfigFile -PathType Leaf)) { return '' }
-  $repo = ''
-  try {
-    $c = Get-Content -LiteralPath $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (-not $c.PSObject.Properties['hostRunner'] -or $c.hostRunner -ne $true) { return '' }
-    if ($c.PSObject.Properties['repoDir'] -and [string]$c.repoDir -match '^\\\\wsl(?:\.localhost|\$)\\[^\\]+(\\.+?)\\*$') { $repo = ($Matches[1] -replace '\\', '/') }
-  } catch { return '' }
-  if (-not $repo) { return '' }
-  $line = Get-InDistroLine "git -C $(ConvertTo-BashQuoted $repo) rev-parse HEAD:packages/host-runner 2>/dev/null || true" | Select-Object -First 1
-  if ("$line" -match '^[0-9a-f]{40}$') { return "$line" }
-  return ''
-}
-# 앱을 마지막으로 연(실행기를 새로 띄운) 때의 실행기 판. 기록이 없으면 빈 값(이 기능 전 설치: 다음 업데이트에서 한 번 다시 연다).
-function Get-HostRunnerSeen {
-  $f = Join-Path $AppDir 'host-runner-tree.txt'
-  if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return '' }
-  try { return ([string](Get-Content -LiteralPath $f -Raw -Encoding UTF8)).Trim() } catch { return '' }
-}
-function Set-HostRunnerSeen([string]$Tree) {
-  New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
-  [System.IO.File]::WriteAllText((Join-Path $AppDir 'host-runner-tree.txt'), "$Tree`n", (New-Object System.Text.UTF8Encoding($false)))
-}
-
-# zip(옆에 .sha256이 있으면 해시 확인)을 풀어 $Dest에 깐다. 새 폴더에 푼 뒤 바꿔 끼워 반쯤 깔린 앱이 남지 않게 한다.
-# 돌려주는 값: exe 경로.
-function Install-DesktopApp([string]$Zip, [string]$Dest) {
-  $sum = "$Zip.sha256"
-  if (Test-Path -LiteralPath $sum -PathType Leaf) {
-    $want = ((Get-Content -LiteralPath $sum -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
-    $got = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($want -ne $got) { Exit-Install "접속 앱 zip의 SHA-256이 다릅니다(기대 $want, 받은 $got): $Zip" }
-    Write-Step "접속 앱 zip SHA-256 확인"
-  }
-  $stage = "$Dest.new"
-  if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-  Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force
-  $exe = Get-ChildItem -LiteralPath $stage -Recurse -File -Filter $AppExeName | Select-Object -First 1
-  if (-not $exe) { Remove-Item -LiteralPath $stage -Recurse -Force; Exit-Install "zip 안에 $AppExeName 이 없습니다: $Zip" }
-  Stop-DesktopApp
-  $old = "$Dest.old"
-  if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
-  if (Test-Path -LiteralPath $Dest) { Move-Item -LiteralPath $Dest -Destination $old }
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Dest) | Out-Null
-  Move-Item -LiteralPath $exe.DirectoryName -Destination $Dest
-  foreach ($p in @($stage, $old)) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue } }
-  $exePath = Join-Path $Dest $AppExeName
-  # 시작 메뉴 바로 가기(사용자 범위). 실패해도 앱은 깔려 있다.
-  try {
-    $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Aivengers Desktop.lnk'
-    $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    $sc.TargetPath = $exePath
-    $sc.WorkingDirectory = $Dest
-    $sc.Save()
-    Write-Step "시작 메뉴 바로 가기: $lnk"
-  } catch { Write-Step "주의: 시작 메뉴 바로 가기를 만들지 못했습니다($($_.Exception.Message))" }
-  return $exePath
-}
-
-# Git for Windows(호스트 작업 봇의 셸 Git Bash·git). 없으면 winget으로 사용자 범위에 깐다. 실패해도 설치는 이어 간다.
-function Install-GitForWindows {
-  if (Get-Command git.exe -ErrorAction SilentlyContinue) { Write-Step 'Git for Windows 있음(그대로)'; return }
-  foreach ($p in @("$env:ProgramFiles\Git\cmd\git.exe", "$env:LOCALAPPDATA\Programs\Git\cmd\git.exe")) {
-    if ($p -and (Test-Path -LiteralPath $p)) { Write-Step "Git for Windows 있음: $p"; return }
-  }
-  if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-    Write-Step '주의: Git for Windows가 없고 winget도 없습니다. https://git-scm.com/download/win 에서 깔아 주세요(호스트 작업 봇의 셸·git)'
-    return
-  }
-  Write-Step 'Git for Windows 설치(winget, 사용자 범위, 몇 분)'
-  & winget.exe install --id Git.Git -e --source winget --scope user --silent --accept-package-agreements --accept-source-agreements | Out-Host
-  if ($LASTEXITCODE -ne 0) { Write-Step "주의: winget으로 Git을 깔지 못했습니다(종료 코드 $LASTEXITCODE). 'winget install --id Git.Git -e'를 직접 돌려 주세요" }
-}
-
-# 릴리스 저장소 slug(owner/repo). 모르면 빈 값.
-function Get-RepoSlug {
-  if ($RepoUrl -match '^https://github\.com/([^/]+/[^/]+?)(\.git)?/?$') { return $Matches[1] }
-  return ''
-}
-
-# 접속 앱 받기 → 깔기(6단계와 -AppOnly가 함께 씀, AIV-668·671). 돌려주는 값: @{ exe; tag; code }. 못 받으면 exe가 빈 값이고 code가 0 아님.
-function Invoke-DesktopAppInstall([string]$InstallDir) {
-  $zip = ''
-  $tag = ''
-  $code = 0
-  if ($AppZip) {
-    if (-not (Test-Path -LiteralPath $AppZip -PathType Leaf)) { Exit-Install "-AppZip 파일이 없습니다: $AppZip" }
-    $zip = (Resolve-Path -LiteralPath $AppZip).Path
-    $tag = 'local'
-  } else {
-    $slug = Get-RepoSlug
-    $dl = Join-Path $AppDir 'download'
-    New-Item -ItemType Directory -Force -Path $dl | Out-Null
-    $dlWsl = Get-WslLine @('-d', $Distro, '--', 'wslpath', '-a', ($dl -replace '\\', '/')) | Select-Object -First 1
-    if (-not $slug -or -not $dlWsl) { $code = 5 }
-    else {
-      $fetch = $AppFetchScript.Replace('__SLUG__', (ConvertTo-BashQuoted $slug)).Replace('__TAG__', (ConvertTo-BashQuoted $AppRelease))
-      $fetch = $fetch.Replace('__DEST__', (ConvertTo-BashQuoted $dlWsl)).Replace('__ASSET__', (ConvertTo-BashQuoted $AppAsset))
-      $code = Invoke-InDistro $fetch
-    }
-    if ($code -eq 0) {
-      $zip = Join-Path $dl $AppAsset
-      $tagFile = Join-Path $dl 'release.txt'
-      if (Test-Path -LiteralPath $tagFile) { $tag = (Get-Content -LiteralPath $tagFile -Raw).Trim() }
-    } elseif ($code -eq 3) {
-      # 예전에 -DeployKey로 설치한 배포판은 gh 로그인이 없다(저장소는 deploy key로 받음). 릴리스는 gh로만 받는다(AIV-694).
-      Write-Host "주의: 배포판 $Distro 안 gh가 GitHub에 로그인돼 있지 않아 접속 앱을 받지 못했습니다(예전에 -DeployKey로 설치했으면 gh 로그인이 없습니다). 서버는 그대로 쓸 수 있습니다(브라우저 http://127.0.0.1:$Port)" -ForegroundColor Yellow
-      Write-Host "  앱을 더 깔려면(서버 단계 없이 앱만): ① 저장소에 초대된 GitHub 계정이 있으면 wsl -d $Distro -- bash -c `"GH_BROWSER=true gh auth login -h github.com --web --git-protocol https </dev/null`" 로 로그인(8자리 코드 승인)한 뒤 이 설치기를 -AppOnly로 다시 ② 없으면 저장소 주인에게 릴리스의 $AppAsset 과 $AppAsset.sha256 을 받아 같은 폴더에 두고 -AppOnly -AppZip <zip 경로>" -ForegroundColor Yellow
-      Write-Host 'APP_NOT_INSTALLED'
-    } else {
-      Write-Host "주의: 접속 앱을 받지 못했습니다(종료 코드 $code). 서버는 설치됐고 브라우저로 쓸 수 있습니다. 릴리스 zip을 받아 '-AppOnly -AppZip <zip 경로>'로 다시 돌리면 앱만 더 깝니다" -ForegroundColor Yellow
-      Write-Host 'APP_NOT_INSTALLED'
-    }
-  }
-  $exe = ''
-  if ($zip) {
-    Write-Step "접속 앱 설치: $InstallDir ($tag)"
-    $exe = Install-DesktopApp $zip $InstallDir
-    Write-Step "접속 앱: $exe (서명 없음)"
-  }
-  return @{ exe = $exe; tag = $tag; code = $code }
-}
-
-# ---- WSL 켜기·재부팅 이어 하기·사용자 만들기(AIV-616) ----
 # 설치기 자리(%LOCALAPPDATA%\Aivengers): 기록·이어 하기 사본·desktop.json
 $AppDir = Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } elseif ($env:USERPROFILE) { Join-Path $env:USERPROFILE 'AppData\Local' } else { [System.IO.Path]::GetTempPath() }) 'Aivengers'
-# 접속 앱 자리(AIV-668)와 그 설정이 있는 폴더.
-$localApp = $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } elseif ($env:USERPROFILE) { Join-Path $env:USERPROFILE 'AppData\Local' } else { [System.IO.Path]::GetTempPath() })
-$appInstallDir = Join-Path (Join-Path $localApp 'Programs') 'Aivengers Desktop'
-
 # WSL이 돌 수 있는지(기능 켜짐·재부팅 끝). 없는 기능이면 wsl --status가 0이 아니다.
 function Test-WslReady {
   if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return $false }
@@ -529,68 +319,6 @@ $LogFile = Join-Path $AppDir ("logs\install-{0:yyyyMMdd-HHmmss}.log" -f (Get-Dat
 Start-Transcript -Path $LogFile -Append | Out-Null
 Write-Step "설치 기록: $LogFile"
 if ($Resume) { Write-Step '재부팅 뒤 설치를 이어 갑니다' }
-
-# ---- 앱만 바꾸기(-AppOnly, AIV-671) ----
-# 업데이트 버튼(scripts/update-windows.ps1)이 서버를 새 판으로 배포한 뒤 부른다. WSL·GitHub·서버 단계는 이미 돼 있다고 보고 건너뛴다.
-# 이미 최신 릴리스(desktop.json appRelease)면 앱을 바꾸지 않는다. 다만 실행기 코드가 바뀌었으면 앱을 다시 연다(AIV-714). 실패하면 '실패:'와 종료 코드 1(Exit-Install).
-if ($AppOnly) {
-  if ($NoApp) { Exit-Install '-AppOnly와 -NoApp은 함께 쓸 수 없습니다' }
-  Write-Step '접속 앱만 바꿉니다(-AppOnly): WSL·GitHub·서버 단계는 건너뜀'
-  Use-InstalledDistro @() -ConfigOnly
-  $cfgFile = Join-Path $AppDir 'desktop.json'
-  $have = ''
-  if (Test-Path -LiteralPath $cfgFile -PathType Leaf) {
-    try { $c = Get-Content -LiteralPath $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($c.PSObject.Properties['appRelease']) { $have = [string]$c.appRelease } } catch { $have = '' }
-  }
-  $want = $AppRelease
-  if (-not $want -and -not $AppZip) {
-    $slug = Get-RepoSlug
-    if ($slug) { $want = Get-InDistroLine "gh release view --repo $(ConvertTo-BashQuoted $slug) --json tagName -q .tagName 2>/dev/null || true" | Select-Object -First 1 }
-  }
-  # 실행기 코드(AIV-714): 앱이 띄운 실행기는 저장소 사본의 packages/host-runner를 읽어 돈다. 서버 업데이트가 그 코드를 바꿔도
-  # 앱 릴리스가 같으면 앱을 끄지 않아 옛 실행기가 계속 돈다. 그래서 지금 사본의 실행기 판과 앱이 마지막으로 열릴 때의 판을 견준다.
-  $runnerTree = Get-HostRunnerTree $cfgFile
-  $runnerSeen = Get-HostRunnerSeen
-  if (-not $AppZip -and $want -and $have -eq $want -and (Test-Path -LiteralPath (Join-Path $appInstallDir $AppExeName))) {
-    $exe = Join-Path $appInstallDir $AppExeName
-    if ($runnerTree -and $runnerTree -ne $runnerSeen) {
-      if ($DryRun) {
-        Write-Step "(dry-run) 접속 앱은 최신 릴리스($have)지만 실행기 코드가 바뀌어 앱을 다시 엽니다"
-      } else {
-        Write-Step "접속 앱은 최신 릴리스($have)지만 실행기 코드가 바뀌었습니다($(if ($runnerSeen) { $runnerSeen.Substring(0, 12) } else { '기록 없음' }) → $($runnerTree.Substring(0, 12))). 새 실행기로 돌게 앱을 다시 엽니다"
-        Stop-DesktopApp
-        Start-Process -FilePath $exe
-        Set-HostRunnerSeen $runnerTree
-        Write-Host 'APP_RESTARTED_FOR_RUNNER'
-        Write-Host 'APP_STARTED'
-      }
-      Write-Host 'INSTALL_DONE'
-      Stop-Transcript | Out-Null
-      exit 0
-    }
-    Write-Step "접속 앱이 이미 최신 릴리스입니다($have). 그대로 둡니다"
-    Write-Host 'APP_UP_TO_DATE'
-    Write-Host 'INSTALL_DONE'
-    Stop-Transcript | Out-Null
-    exit 0
-  }
-  if ($DryRun) {
-    Write-Step "(dry-run) 접속 앱 $(if ($AppZip) { $AppZip } else { "릴리스 $(if ($want) { $want } else { '최신' })" }) → $appInstallDir(지금 $(if ($have) { $have } else { '모름' })), 다시 열기"
-    Write-Host 'INSTALL_DONE'
-    Stop-Transcript | Out-Null
-    exit 0
-  }
-  $r = Invoke-DesktopAppInstall $appInstallDir
-  if (-not $r.exe) { Exit-Install "접속 앱을 받지 못했습니다(종료 코드 $($r.code)). 서버는 그대로 새 판입니다" }
-  if (Test-Path -LiteralPath $cfgFile -PathType Leaf) { Write-DesktopConfig $cfgFile @{ appDir = $appInstallDir; appRelease = $r.tag } }
-  Write-Step "접속 앱을 엽니다: $($r.exe) ($($r.tag))"
-  Start-Process -FilePath $r.exe
-  if ($runnerTree) { Set-HostRunnerSeen $runnerTree }
-  Write-Host 'APP_STARTED'
-  Write-Host 'INSTALL_DONE'
-  Stop-Transcript | Out-Null
-  exit 0
-}
 
 # ---- 1 Windows·WSL 확인(없으면 켜기, AIV-616) ----
 if ($env:OS -ne 'Windows_NT') { Exit-Install 'Windows에서 돌리는 설치기입니다. Mac·Linux는 aivengers-install의 server.sh' }
@@ -907,55 +635,9 @@ if ($code -eq 2) { Exit-Install 'deploy key를 저장소에 넣은 뒤 같은 �
 if ($code -eq 6) { Exit-Install "WSL 안 저장소 사본에 바뀐 파일이 있어 멈췄습니다(데이터·설정·서버는 그대로). 위 'REPO_DIRTY' 아래 목록을 보고, 안내한 git stash 명령으로 치운 뒤 같은 명령을 다시 돌리세요" }
 if ($code -ne 0) { Exit-Install "WSL 안 설치기가 실패했습니다(종료 코드 $code). 위 출력을 확인하세요" }
 
-# ---- 6 접속 앱 설치(AIV-668) ----
-# GitHub 릴리스의 서명 없는 앱 zip → %LOCALAPPDATA%\Programs\Aivengers Desktop. 못 받으면 서버 설치는 그대로 두고 알린다(APP_NOT_INSTALLED).
-$appExe = ''
-$appTag = ''
-if ($NoApp) { Write-Step '접속 앱 설치 건너뜀(-NoApp)' }
-elseif ($DryRun) { Write-Step "(dry-run) 접속 앱 $(if ($AppZip) { $AppZip } else { "릴리스 $(if ($AppRelease) { $AppRelease } else { '최신' }) $AppAsset" }) → $appInstallDir, 시작 메뉴 바로 가기" }
-else {
-  $r = Invoke-DesktopAppInstall $appInstallDir
-  $appExe = $r.exe
-  $appTag = $r.tag
-}
-if ($NoGit) { Write-Step 'Git for Windows 확인 건너뜀(-NoGit)' }
-elseif ($DryRun) { Write-Step '(dry-run) Git for Windows가 없으면 winget install --id Git.Git --scope user' }
-else { Install-GitForWindows }
-
-# ---- 7 접속 앱 설정(AIV-581·594·668) ----
-# 접속 앱(Windows)과 호스트 실행기가 읽는 자리.
-# dataDir는 서버 데이터 폴더(server.env의 AIVENGERS_HOME), repoDir는 저장소 사본. 둘 다 WSL 공유 경로(\\wsl.localhost\<배포판>\...)다.
-# 앱은 repoDir에서 배포판을 읽어 업데이트(update-windows.ps1)·Claude 로그인 창을 연다. 로그인할 때 열기(openAtLogin)는 기본으로 켠다.
-# 호스트 실행기(hostRunner)는 끈다: Rust 서버에는 실행기 연결이 없다(옛 docker 설치에서 켠 값도 끔).
-if ($HostRunner -or $NoHostRunner) { Write-Step '-HostRunner·-NoHostRunner는 뜻이 없습니다(Rust 서버는 호스트 실행기 연결을 받지 않음)' }
-$cfgDir = Join-Path $localApp 'Aivengers'
-$cfgFile = Join-Path $cfgDir 'desktop.json'
-$paths = Get-InDistroLine 'd="${XDG_CONFIG_HOME:-$HOME/.config}/aivengers/server.env"; h=$(sed -n "s/^AIVENGERS_HOME=//p" "$d" 2>/dev/null | tail -n 1); wslpath -w "${h:-$HOME/Aivengers}"; wslpath -w "${XDG_DATA_HOME:-$HOME/.local/share}/aivengers-src"'
-if ($DryRun) { Write-Step "(dry-run) $cfgFile 에 mode·dataDir·repoDir·hostRunner(끔)·openAtLogin·appDir 쓰기" }
-elseif ($paths.Count -ge 2) {
-  $vals = @{ mode = 'client'; dataDir = $paths[0]; repoDir = $paths[1]; openAtLogin = (-not $NoLoginItem); hostRunner = $false }
-  if ($appExe) { $vals['appDir'] = $appInstallDir; $vals['appRelease'] = $appTag }
-  Write-DesktopConfig $cfgFile $vals
-  Write-Step "접속 앱 설정: $cfgFile (dataDir $($paths[0]), repoDir $($paths[1]), 로그인할 때 열기 $(-not $NoLoginItem))"
-} else {
-  Write-Step "주의: WSL 경로를 읽지 못해 $cfgFile 을 쓰지 않았습니다(접속 앱·실행기에만 필요)"
-}
-
 $url = "http://127.0.0.1:$Port"
-if ($appExe) {
-  # 앱을 연다. 서버에 붙으면 앱이 로그인할 때 열기(감시자)를 등록하고 실행기를 띄운다.
-  Write-Step "끝. 접속 앱을 엽니다: $appExe"
-  Start-Process -FilePath $appExe
-  # 지금 사본의 실행기 판을 남긴다(AIV-714). 다음 업데이트가 실행기 코드가 바뀌었는지 이 값과 견준다.
-  $runnerTree = Get-HostRunnerTree $cfgFile
-  if ($runnerTree) { Set-HostRunnerSeen $runnerTree }
-  Write-Host 'APP_STARTED'
-  # 접속 앱은 늘 127.0.0.1:45180에 붙는다(apps/desktop config.ts CLIENT_PORT). 다른 포트 설치는 브라우저로 쓴다.
-  if ($Port -ne 45180) { Write-Step "주의: 접속 앱은 포트 45180에만 붙습니다. 이 설치는 포트 $Port 라 브라우저 $url 을 쓰세요" }
-} else {
-  Write-Step "끝. 브라우저: $url"
-  if (-not $DryRun -and -not $NoBrowser) { Start-Process $url }
-}
+Write-Step "끝. 브라우저: $url"
+if (-not $DryRun -and -not $NoBrowser) { Start-Process $url }
 # Claude 로그인(사람 손: 브라우저 승인·코드 붙여넣기). 새 터미널 창이라 에이전트가 대신 치지 않는다.
 if (-not $DryRun -and -not $NoClaudeLogin) { Open-ClaudeLoginWindow }
 Write-Host 'INSTALL_DONE'
