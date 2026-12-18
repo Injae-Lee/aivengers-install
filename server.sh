@@ -2,15 +2,16 @@
 # Aivengers 서버 한 줄 설치 입구(공개). 스크립트만 두고 바이너리는 두지 않는다.
 #
 #   curl -fsSL https://raw.githubusercontent.com/Injae-Lee/aivengers-install/main/server.sh | bash
-#   curl -fsSL https://raw.githubusercontent.com/Injae-Lee/aivengers-install/main/server.sh | bash -s -- --tag aivengers-v0.4.0
+#   curl -fsSL https://raw.githubusercontent.com/Injae-Lee/aivengers-install/main/server.sh | bash -s -- --tag v1.0.0
 #
 # 하는 일: 플랫폼 확인 → gh 준비(있으면 그대로, Mac에 없으면 공식 릴리스를 해시 확인해 ~/.aivengers/runtime/gh에)
-# → gh 로그인·저장소 접근 확인(초대가 와 있으면 수락) → 비공개 릴리스 manifest.json에서 이 컴퓨터 묶음을 받아 sha256 확인
+# → gh 로그인·저장소 접근 확인(초대가 와 있으면 수락) → 받을 릴리스 정하기(--tag가 없으면 최신 판 릴리스 vX.Y.Z)
+# → 비공개 릴리스 manifest.json에서 이 컴퓨터 묶음을 받아 sha256 확인
 # → 묶음 안 `aivengers`로 `aivengers setup`(판 받기·rg·Claude CLI·서비스 등록·헬스는 setup이 함).
 # → (Apple Silicon Mac) 같은 릴리스의 셸 앱(aivengers-shell-*.tar.gz)을 해시 확인해 ~/Applications/Aivengers.app에 깔고 연다.
 #   gh로 받은 파일은 격리 표시가 붙지 않아 Gatekeeper 창이 뜨지 않는다(서명 없음).
 # 받기 토큰은 파일로 남기지 않는다: 서버 업데이터가 받을 때마다 `gh auth token`을 읽는다.
-# 옵션: --tag <aivengers-main|aivengers-vX.Y.Z>(기본 aivengers-main), --no-shell(셸 앱을 깔지 않음, 셸의 첫 실행 화면이 씀),
+# 옵션: --tag vX.Y.Z(기본 최신 릴리스), --no-shell(셸 앱을 깔지 않음, 셸의 첫 실행 화면이 씀),
 #   --shell-only(서버 setup 없이 셸 앱만). 나머지 인자는 setup에 그대로 넘긴다(약속: 본체 AIV-1139 코멘트).
 # 터미널 없이(에이전트가) 돌릴 때는 AIVENGERS_NO_TTY=1: gh 로그인 코드 줄을 찍고 승인을 기다린다.
 #
@@ -24,7 +25,7 @@ GH_SHA256="d700207eae9ae98fe2b89535c2c087c07823d4628c56364695a5a07ef311c062"
 STATE_DIR="${AIVENGERS_STATE_DIR:-$HOME/.aivengers}"
 RUNTIME_DIR="$STATE_DIR/runtime"
 
-TAG=aivengers-main
+TAG=
 TAG_GIVEN=0
 SHELL_MODE=with
 SETUP_ARGS=()
@@ -36,6 +37,9 @@ say() { printf '==> %s\n' "$*"; }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 sha256_of() { if has shasum; then shasum -a 256 "$1" | awk '{print $1}'; else sha256sum "$1" | awk '{print $1}'; fi; }
+
+# 판마다 릴리스 하나(태그 vX.Y.Z). 서버 업데이터도 같은 최신 릴리스를 읽는다.
+is_release() { printf '%s' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; }
 
 have_tty() {
   [ "${AIVENGERS_NO_TTY:-}" != 1 ] || return 1
@@ -49,12 +53,11 @@ parse_args() {
       --tag=*) TAG="${1#*=}"; TAG_GIVEN=1; shift ;;
       --no-shell) SHELL_MODE=no; shift ;;
       --shell-only) SHELL_MODE=only; shift ;;
-      -h|--help) sed -n '2,16p' "${BASH_SOURCE[0]:-/dev/null}" 2>/dev/null | sed 's/^# \{0,1\}//' || true; exit 0 ;;
+      -h|--help) sed -n '2,17p' "${BASH_SOURCE[0]:-/dev/null}" 2>/dev/null | sed 's/^# \{0,1\}//' || true; exit 0 ;;
       *) SETUP_ARGS+=("$1"); shift ;;
     esac
   done
-  [ "$TAG" = aivengers-main ] || printf '%s' "$TAG" | grep -Eq '^aivengers-v[0-9]+\.[0-9]+\.[0-9]+$' ||
-    die "Use aivengers-main or aivengers-vX.Y.Z as the tag"
+  [ "$TAG_GIVEN" = 0 ] || is_release "$TAG" || die "Use vX.Y.Z as the tag"
 }
 
 # 시험(AIVENGERS_INSTALL_SKIP_PLATFORM=1)은 AIV_TARGET으로 트리플을 준다.
@@ -101,6 +104,13 @@ ensure_gh() {
   "$GH_BIN" repo view "$REPO_SLUG" --json name >/dev/null 2>&1 ||
     die "This GitHub account cannot read $REPO_SLUG. Ask the owner for an invitation and rerun"
   say "gh: signed in, repository access confirmed"
+}
+
+# --tag가 없으면 GitHub 최신 릴리스(초안·사전 릴리스는 빠짐)를 받는다. setup에는 태그를 넘기지 않아 서버도 최신을 따라간다.
+resolve_tag() {
+  [ -z "$TAG" ] || return 0
+  TAG=$("$GH_BIN" api "repos/$REPO_SLUG/releases/latest" --jq .tag_name 2>/dev/null) || die "Could not find the latest release of $REPO_SLUG"
+  is_release "$TAG" || die "The latest release ($TAG) is not a vX.Y.Z release"
 }
 
 # manifest.json(본체 pack.sh가 만든 꼴: 자산 하나가 한 줄)에서 이 트리플의 이름·해시를 꺼낸다.
@@ -164,6 +174,7 @@ main() {
   parse_args "$@"
   pick_target
   ensure_gh
+  resolve_tag
   TMP=$(mktemp -d)
   trap 'rm -rf "$TMP"' EXIT
   if [ "$SHELL_MODE" = only ]; then install_shell; return 0; fi
