@@ -1,4 +1,4 @@
-# 본체 저장소의 사본(install.ps1)을 본체 main에 맞춘다. 절차는 본체 저장소 docs/install-mirror.md.
+# 본체 저장소의 사본(install-server-rust.sh)을 본체 main에 맞춘다. 절차는 본체 저장소 docs/install-mirror.md.
 # - 15분마다 본체 main의 scripts/ 폴더만 읽기 전용 deploy key(비밀 MIRROR_SOURCE_KEY)로 받아 scripts/install-mirror.sh sync를 돌린다
 #   (사본 목록·guard·커밋 글은 그 스크립트가 정한다. 같으면 아무것도 하지 않는다)
 # - 수동(workflow_dispatch): sync(기본), check(어긋나면 실패만, 쓰지 않음), dry-run(무엇이 바뀔지만)
