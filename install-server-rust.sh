@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Standalone installer for the native Rust server on macOS and Linux.
+# Standalone installer for the native Rust server on macOS.
 # Install logic lives in `aivengers setup`; this script checks the bootstrap and hands over to it.
 set -euo pipefail
 
@@ -7,12 +7,12 @@ usage() {
   cat <<'EOF'
 Usage:
   bash install-server-rust.sh --bootstrap /path/to/aivengers --bootstrap-sha256 SHA256
-      [--tag aivengers-vX.Y.Z] [--with-docker | --install-docker] [--adopt-data]
-  bash install-server-rust.sh (--check | --update) [--tag aivengers-vX.Y.Z]
+      [--tag vX.Y.Z] [--with-docker | --install-docker] [--adopt-data]
+  bash install-server-rust.sh (--check | --update) [--tag vX.Y.Z]
 
 Downloads use `gh auth token` (sign in with gh), or AIVENGERS_RELEASE_TOKEN_FILE if set
 (a readable token file with Contents: read on the repository).
-AIVENGERS_HOME defaults to ~/Library/Application Support/Aivengers on macOS and ~/Aivengers on Linux.
+AIVENGERS_HOME defaults to ~/Library/Application Support/Aivengers.
 AIVENGERS_PORT defaults to 45180. Later invocations reuse the installed port.
 The bootstrap must be an executable for this OS and CPU with a trusted SHA-256.
 See `aivengers setup` in docs/install-server-rust.md for the install options.
@@ -54,8 +54,7 @@ fi
 
 if [ "$action" != setup ]; then
   [ -z "$bootstrap$bootstrap_sha256" ] || die "Bootstrap flags are only used for a fresh install"
-  if [ "$(uname -s)" = Darwin ]; then home=${AIVENGERS_HOME:-$HOME/Library/Application Support/Aivengers}
-  else home=${AIVENGERS_HOME:-$HOME/Aivengers}; fi
+  home=${AIVENGERS_HOME:-$HOME/Library/Application Support/Aivengers}
   [ -L "$home/current" ] && [ -x "$home/current/aivengers" ] || die "No managed installation was found in $home"
   export AIVENGERS_HOME=$home
   # Apply also recovers an interrupted switch before checking the remote release.
