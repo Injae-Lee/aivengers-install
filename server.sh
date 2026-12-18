@@ -19,7 +19,7 @@
 set -euo pipefail
 
 REPO_SLUG="Injae-Lee/Aivengers"
-# install.sh와 같은 gh 판·해시. 바뀌면 함께 고친다.
+# gh 판·해시(Mac에 gh가 없을 때 받는 공식 릴리스).
 GH_VERSION="2.103.3"
 GH_SHA256="d700207eae9ae98fe2b89535c2c087c07823d4628c56364695a5a07ef311c062"
 STATE_DIR="${AIVENGERS_STATE_DIR:-$HOME/.aivengers}"
