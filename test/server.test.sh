@@ -40,6 +40,7 @@ cat >"$T/bin/gh" <<EOF
 #!/bin/sh
 case "\$1 \$2" in
   "auth status"|"repo view") exit 0 ;;
+  "api repos/Injae-Lee/Aivengers/releases/latest") cat "$T/latest" ;;
   "release download")
     printf '%s\n' "\$3" >"$T/tag"
     shift 3; dir=""; names=""
@@ -66,18 +67,27 @@ run() {
   set -e
 }
 
+printf 'v1.0.0\n' >"$T/latest"
 manifest "$good"
 run
 check '[ "$RC" -eq 0 ]' "첫 실행 성공"
-check '[ "$(cat "$T/tag")" = aivengers-main ]' "기본은 main 채널 릴리스"
+check '[ "$(cat "$T/tag")" = v1.0.0 ]' "기본은 최신 판 릴리스"
 check '[ "$(tr "\n" " " <"$T/setup-args")" = "setup " ]' "묶음 안 aivengers로 setup을 무인자로 부름"
 
-run --tag aivengers-v1.2.3 --foo
-check '[ "$RC" -eq 0 ] && [ "$(cat "$T/tag")" = aivengers-v1.2.3 ]' "--tag의 릴리스를 받음"
-check '[ "$(tr "\n" " " <"$T/setup-args")" = "setup --tag aivengers-v1.2.3 --foo " ]' "--tag와 나머지 인자를 setup에 넘김"
+run --tag v1.2.3 --foo
+check '[ "$RC" -eq 0 ] && [ "$(cat "$T/tag")" = v1.2.3 ]' "--tag의 릴리스를 받음"
+check '[ "$(tr "\n" " " <"$T/setup-args")" = "setup --tag v1.2.3 --foo " ]' "--tag와 나머지 인자를 setup에 넘김"
 
-run --tag v1
-check '[ "$RC" -ne 0 ] && grep -q "aivengers-vX.Y.Z" "$T/out"' "이상한 태그는 거절"
+for bad in v1 aivengers-main aivengers-v1.2.3; do
+  run --tag "$bad"
+  check '[ "$RC" -ne 0 ] && grep -q "vX.Y.Z" "$T/out"' "이상한 태그는 거절: $bad"
+done
+
+printf 'desktop-v0.4.1\n' >"$T/latest"
+rm -f "$T/tag"
+run
+check '[ "$RC" -ne 0 ] && [ ! -f "$T/tag" ] && grep -q "not a vX.Y.Z release" "$T/out"' "최신 릴리스가 판 릴리스가 아니면 멈춤"
+printf 'v1.0.0\n' >"$T/latest"
 
 manifest "$(printf '%064d' 1)"
 run
